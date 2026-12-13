@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The WP-Cron fallback events are reconciled on `admin_init` only for a user
+  with the scheduler's capability (`manage_options` by default, filterable
+  through `import_scheduler_capability`). Before, any request that fires
+  `admin_init`, including an anonymous `admin-ajax.php` call, could schedule
+  a tick event due at once or remove one (#15).
 - README: the Composer install now works while the Packagist listing is
   pending. It adds the GitHub repository as a `vcs` source with
   `"no-api": true`, so no GitHub token is needed, and gives the steps that
