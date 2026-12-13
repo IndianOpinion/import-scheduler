@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IndianOpinion\ImportScheduler\Tests\Unit;
 
 use IndianOpinion\ImportScheduler\Fallback;
+use IndianOpinion\ImportScheduler\Registry;
 use IndianOpinion\ImportScheduler\Settings;
 use IndianOpinion\ImportScheduler\Tick;
 use IndianOpinion\ImportScheduler\Tests\TestCase;
@@ -72,5 +73,40 @@ final class SettingsTest extends TestCase
         $this->plugin->operator()->markDue('r');
         $this->assertSame(0, $fallback->handle('default'));
         $this->assertCount(1, $this->runs('r'), 'off means off');
+    }
+
+    /** Reconcile removes the event of a lane that is no longer registered. */
+    public function testReconcileUnschedulesLanesThatAreNoLongerRegistered(): void
+    {
+        $fallback = new Fallback($this->plugin);
+        $this->settings(['wp_cron_fallback' => true]);
+        wp_schedule_event(1, 'hourly', 'someone_elses_event', ['slow']);
+
+        $fallback->reconcile(['default', 'slow']);
+        $fallback->reconcile(['default', 'slow']);
+        $this->assertSame(['default', 'slow'], Fallback::scheduledLanes(), 'no duplicates');
+
+        $fallback->reconcile(['default']);
+        $this->assertSame(['default'], Fallback::scheduledLanes());
+        $this->assertNotFalse(wp_next_scheduled('someone_elses_event', ['slow']), 'other hooks untouched');
+
+        $fallback->reconcile([]);
+        $this->assertSame([], Fallback::scheduledLanes());
+    }
+
+    /** Activation with the fallback already on schedules the lane events at once. */
+    public function testActivationReconcilesTheFallbackEvents(): void
+    {
+        $this->settings(['wp_cron_fallback' => true]);
+        $registry = new Registry();
+        $plugin = $this->makePlugin($this->storage, $registry);
+        add_action('import_scheduler_register', static function () use ($registry): void {
+            $registry->register('feed-a', static fn () => null, ['interval' => 300]);
+            $registry->register('feed-b', static fn () => null, ['interval' => 300, 'lane' => 'slow']);
+        });
+
+        $plugin->activate();
+
+        $this->assertSame(['default', 'slow'], Fallback::scheduledLanes());
     }
 }

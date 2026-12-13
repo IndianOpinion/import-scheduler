@@ -188,18 +188,11 @@ final class Plugin
             $screen = new Screen($this);
             add_action('admin_menu', [$screen, 'addPage']);
             add_action('admin_post_' . Screen::ACTION, [$screen, 'handlePost']);
-            add_action('admin_init', function () use ($fallback): void {
+            add_action('admin_init', function (): void {
                 if ($this->installerObject !== null && current_user_can('activate_plugins')) {
                     $this->installerObject->maybeUpgrade();
                 }
-                try {
-                    $lanes = $this->settings()->bool('wp_cron_fallback')
-                        ? $this->operator()->lanes($this->operator()->rules())
-                        : [];
-                    $fallback->reconcile($lanes);
-                } catch (Exception\StorageException $e) {
-                    Log::error('could not reconcile WP-Cron fallback events: ' . $e->getMessage());
-                }
+                $this->reconcileFallback();
             });
         }
         if (defined('WP_CLI') && constant('WP_CLI') && class_exists('WP_CLI')) {
@@ -210,6 +203,25 @@ final class Plugin
     public function activate(): void
     {
         $this->install();
+        $this->reconcileFallback();
+    }
+
+    /**
+     * Bring the fallback events in line with the setting and the registered
+     * lanes. On activation the init hook has already run, so the register
+     * action is fired here first; otherwise no lane would be known yet.
+     */
+    public function reconcileFallback(): void
+    {
+        $this->fireRegister();
+        try {
+            $lanes = $this->settings()->bool('wp_cron_fallback')
+                ? $this->operator()->lanes($this->operator()->rules())
+                : [];
+            (new Fallback($this))->reconcile($lanes);
+        } catch (Exception\StorageException $e) {
+            Log::error('could not reconcile WP-Cron fallback events: ' . $e->getMessage());
+        }
     }
 
     /**

@@ -358,6 +358,16 @@ function wp_clear_scheduled_hook(string $hook, array $args = []): int
     return $before - count($GLOBALS['wp_stub']['cron']);
 }
 
+/** @return array<int, array<string, array<string, array{schedule: string, args: array<int, mixed>}>>> */
+function _get_cron_array(): array
+{
+    $out = [];
+    foreach ($GLOBALS['wp_stub']['cron'] as $event) {
+        $out[$event['time']][$event['hook']][md5(serialize($event['args']))] = ['schedule' => $event['recurrence'], 'args' => $event['args']];
+    }
+    return $out;
+}
+
 function is_multisite(): bool
 {
     return $GLOBALS['wp_stub']['multisite'];
