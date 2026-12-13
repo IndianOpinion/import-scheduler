@@ -73,4 +73,33 @@ final class SettingsTest extends TestCase
         $this->assertSame(0, $fallback->handle('default'));
         $this->assertCount(1, $this->runs('r'), 'off means off');
     }
+
+    /** admin_init reconciles the fallback events only for a scheduler administrator. */
+    public function testAdminInitReconcilesFallbackEventsOnlyForAnAdministrator(): void
+    {
+        $this->rule('r');
+        $this->plugin->boot(dirname(__DIR__, 2) . '/import-scheduler.php');
+
+        // (a) Fallback off, an event present: an anonymous request leaves it.
+        $this->settings(['wp_cron_fallback' => false]);
+        wp_schedule_event(1, Fallback::SCHEDULE, Fallback::HOOK, ['default']);
+        $GLOBALS['wp_stub']['caps'] = [];
+        $GLOBALS['wp_stub']['user_id'] = 0;
+        do_action('admin_init');
+        $this->assertCount(1, $GLOBALS['wp_stub']['cron'], 'anonymous: nothing unscheduled');
+
+        // (b) Fallback on, no event: a subscriber's profile page schedules nothing.
+        $GLOBALS['wp_stub']['cron'] = [];
+        $this->settings(['wp_cron_fallback' => true]);
+        $GLOBALS['wp_stub']['caps'] = ['read' => true];
+        $GLOBALS['wp_stub']['user_id'] = 7;
+        do_action('admin_init');
+        $this->assertSame([], $GLOBALS['wp_stub']['cron'], 'subscriber: nothing scheduled');
+
+        // An administrator's load still reconciles.
+        $GLOBALS['wp_stub']['caps'] = ['manage_options' => true, 'activate_plugins' => true];
+        $GLOBALS['wp_stub']['user_id'] = 1;
+        do_action('admin_init');
+        $this->assertNotFalse(wp_next_scheduled(Fallback::HOOK, ['default']));
+    }
 }

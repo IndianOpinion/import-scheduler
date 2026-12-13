@@ -192,6 +192,12 @@ final class Plugin
                 if ($this->installerObject !== null && current_user_can('activate_plugins')) {
                     $this->installerObject->maybeUpgrade();
                 }
+                // admin_init also fires for admin-ajax.php and admin-post.php
+                // with no login: only someone who may manage the scheduler
+                // changes its WP-Cron events.
+                if (!current_user_can(Screen::capability())) {
+                    return;
+                }
                 try {
                     $lanes = $this->settings()->bool('wp_cron_fallback')
                         ? $this->operator()->lanes($this->operator()->rules())
