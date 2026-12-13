@@ -47,7 +47,7 @@ final class InstallTest extends TestCase
         $this->assertStringContainsString('ENGINE=InnoDB DEFAULT CHARSET=utf8mb4', $applied[0]);
         $this->assertStringContainsString('PRIMARY KEY  (rule_id)', $applied[0]);
         $this->assertSame([Schema::RULES => ['tick_orphan']], Installer::missingColumns());
-        $this->assertSame(Schema::VERSION, get_option(Schema::VERSION_OPTION));
+        $this->assertFalse(get_option(Schema::VERSION_OPTION), 'no version stamp while a column is missing');
         $this->assertNotEmpty(array_filter($this->logged, static fn (string $l): bool => str_contains($l, 'missing columns')));
 
         $html = (new \IndianOpinion\ImportScheduler\Admin\Screen($this->plugin))->render([]);
@@ -75,6 +75,51 @@ final class InstallTest extends TestCase
             $count++;
         }))->maybeUpgrade();
         $this->assertSame(1, $count);
+    }
+
+    /** A partial migration keeps the old version and is retried once DDL works. */
+    public function testAPartialMigrationIsRetriedAndOnlyThenStamped(): void
+    {
+        update_option(Schema::VERSION_OPTION, '0');
+        $ddlWorks = false;
+        $db = $this->connectionWithColumns(['duration_ms']);
+        $installer = new Installer($db, '', function (array $statements) use (&$ddlWorks, $db): void {
+            if ($ddlWorks) {
+                // The table helper adds the column: SHOW COLUMNS now lists it.
+                foreach ($this->connectionWithColumns()->answers as $pattern => $rows) {
+                    $db->answers[$pattern] = $rows;
+                }
+            }
+        });
+
+        $installer->maybeUpgrade();
+        $this->assertSame('0', get_option(Schema::VERSION_OPTION), 'old version kept after the failed migration');
+        $this->assertSame([Schema::RUNS => ['duration_ms']], Installer::missingColumns());
+
+        $installer->maybeUpgrade();
+        $this->assertSame('0', get_option(Schema::VERSION_OPTION), 'still failing, still old');
+
+        $ddlWorks = true;
+        $installer->maybeUpgrade();
+        $this->assertSame(Schema::VERSION, get_option(Schema::VERSION_OPTION));
+        $this->assertSame([], Installer::missingColumns());
+    }
+
+    /** Sites that 0.1.0 stamped current with a column missing are repaired. */
+    public function testAStampedVersionWithRecordedMissingColumnsIsRetried(): void
+    {
+        update_option(Schema::VERSION_OPTION, Schema::VERSION);
+        update_option(Installer::MISSING_OPTION, [Schema::RUNS => ['duration_ms']]);
+        $calls = 0;
+        $installer = new Installer($this->connectionWithColumns(), '', static function () use (&$calls): void {
+            $calls++;
+        });
+
+        $installer->maybeUpgrade();
+        $installer->maybeUpgrade();
+
+        $this->assertSame(1, $calls);
+        $this->assertSame([], Installer::missingColumns());
     }
 
     /** T51 (4.13.3, 4.13.4) */

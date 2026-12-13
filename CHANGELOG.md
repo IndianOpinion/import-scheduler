@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A partial table upgrade is now retried. The installer used to stamp the
+  schema version current even when the column check found a column missing,
+  so no later load tried again. It now stamps the version only when every
+  column is present, and the upgrade check also runs while missing columns
+  are recorded, which repairs sites already stamped by 0.1.0 (#17).
 - README: the Composer install now works while the Packagist listing is
   pending. It adds the GitHub repository as a `vcs` source with
   `"no-api": true`, so no GitHub token is needed, and gives the steps that

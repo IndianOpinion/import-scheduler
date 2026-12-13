@@ -50,11 +50,13 @@ final class Installer
     public function install(): bool
     {
         $missing = $this->schema()->install($this->apply);
-        update_option(Schema::VERSION_OPTION, Schema::VERSION, true);
         if (get_option(Settings::OPTION) === false) {
             update_option(Settings::OPTION, Settings::DEFAULTS, false);
         }
         if ($missing === []) {
+            // Stamp the version only once every column is proven present,
+            // so a partial migration is retried on the next upgrade check.
+            update_option(Schema::VERSION_OPTION, Schema::VERSION, true);
             delete_option(self::MISSING_OPTION);
             return true;
         }
@@ -64,11 +66,13 @@ final class Installer
     }
 
     /**
-     * Run the install again when the stored schema version differs.
+     * Run the install again when the stored schema version differs, or when
+     * the last install recorded missing columns (0.1.0 stamped the version
+     * even then, so this also repairs those sites).
      */
     public function maybeUpgrade(): void
     {
-        if (get_option(Schema::VERSION_OPTION) !== Schema::VERSION) {
+        if (get_option(Schema::VERSION_OPTION) !== Schema::VERSION || self::missingColumns() !== []) {
             $this->install();
         }
     }
