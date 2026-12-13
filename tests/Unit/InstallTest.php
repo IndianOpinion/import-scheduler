@@ -77,6 +77,66 @@ final class InstallTest extends TestCase
         $this->assertSame(1, $count);
     }
 
+    /** Deleting a site drops its tables through core's own list. */
+    public function testDeletingASiteDropsItsTablesThroughCoreFilter(): void
+    {
+        global $wpdb;
+        $saved = $wpdb ?? null;
+        $wpdb = new \wpdb();
+        try {
+            $this->plugin->boot(dirname(__DIR__, 2) . '/import-scheduler.php');
+            $core = ['wp_4_posts', 'wp_4_options'];
+
+            $tables = apply_filters('wpmu_drop_tables', $core, 4);
+
+            $this->assertSame(array_merge($core, [
+                'wp_4_import_scheduler_rules',
+                'wp_4_import_scheduler_runs',
+                'wp_4_import_scheduler_locks',
+                'wp_4_import_scheduler_ticks',
+            ]), $tables);
+            $this->assertSame($tables, apply_filters('wpmu_drop_tables', $tables, 4), 'no duplicates');
+            $this->assertSame($core, apply_filters('wpmu_drop_tables', $core, 0));
+        } finally {
+            $wpdb = $saved;
+        }
+    }
+
+    /** A network uninstall also drops tables of sites deleted earlier. */
+    public function testNetworkUninstallDropsTablesOfSitesThatNoLongerExist(): void
+    {
+        $GLOBALS['wp_stub']['multisite'] = true;
+        $GLOBALS['wp_stub']['sites'] = [1, 2];
+        $connections = [];
+        $listed = [];
+        foreach (['wp_', 'wp_2_', 'wp_4_', 'wp_12_'] as $prefix) {
+            foreach (array_keys(Schema::COLUMNS) as $t) {
+                $listed[] = ['Tables_in_db' => $prefix . $t];
+            }
+        }
+        $listed[] = ['Tables_in_db' => 'wp_4_import_scheduler_rules_old'];
+        $listed[] = ['Tables_in_db' => 'wp_4_posts'];
+        Installer::uninstall(static function () use (&$connections, $listed): Installer {
+            $blog = $GLOBALS['wp_stub']['blog'];
+            $db = new RecordingConnection($blog === 1 ? 'wp_' : 'wp_' . $blog . '_');
+            $db->answers['/^SHOW TABLES LIKE/'] = $listed;
+            $connections[] = [$blog, $db];
+            return new Installer($db);
+        });
+
+        [$blog, $last] = end($connections);
+        $this->assertSame(1, $blog, 'the sweep runs on the main site');
+        $this->assertSame(['wp\\_%\\_import\\_scheduler\\_%'], $last->statements[0][1]);
+        $drops = array_values(array_filter($last->sql(), static fn (string $s): bool => str_starts_with($s, 'DROP')));
+        $expected = [];
+        foreach (['wp_4_', 'wp_12_'] as $prefix) {
+            foreach (array_keys(Schema::COLUMNS) as $t) {
+                $expected[] = 'DROP TABLE IF EXISTS ' . $prefix . $t;
+            }
+        }
+        $this->assertSame($expected, $drops);
+    }
+
     /** T51 (4.13.3, 4.13.4) */
     public function testDeactivationRemovesFallbackEventsOnlyAndUninstallDropsEverythingPerSite(): void
     {
@@ -98,7 +158,7 @@ final class InstallTest extends TestCase
         $connections = [];
         Installer::uninstall(static function () use (&$connections): Installer {
             $blog = $GLOBALS['wp_stub']['blog'];
-            $connections[$blog] = new RecordingConnection($blog === 1 ? 'wp_' : 'wp_' . $blog . '_');
+            $connections[$blog] ??= new RecordingConnection($blog === 1 ? 'wp_' : 'wp_' . $blog . '_');
             return new Installer($connections[$blog]);
         });
         $this->assertSame([1, 2], array_keys($connections));
@@ -108,7 +168,8 @@ final class InstallTest extends TestCase
             'DROP TABLE IF EXISTS wp_2_import_scheduler_locks',
             'DROP TABLE IF EXISTS wp_2_import_scheduler_ticks',
         ], $connections[2]->sql());
-        $this->assertCount(4, $connections[1]->sql());
+        $this->assertCount(4, array_filter($connections[1]->sql(), static fn (string $q): bool => str_starts_with($q, 'DROP TABLE')));
+        $this->assertSame('SHOW TABLES LIKE %s', end($connections[1]->statements)[0], 'then the sweep for deleted sites');
         $this->assertFalse(get_option(Settings::OPTION));
         $this->assertFalse(get_option(Schema::VERSION_OPTION));
         switch_to_blog(2);

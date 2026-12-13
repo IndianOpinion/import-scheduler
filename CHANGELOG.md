@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Multisite: deleting a site now drops the plugin's four tables for that
+  site. The plugin adds them to core's `wpmu_drop_tables` list, so they go
+  with the site's own tables. A network uninstall also drops tables left
+  behind by sites deleted earlier, or deleted while the plugin was not
+  loaded (#16).
 - README: the Composer install now works while the Packagist listing is
   pending. It adds the GitHub repository as a `vcs` source with
   `"no-api": true`, so no GitHub token is needed, and gives the steps that

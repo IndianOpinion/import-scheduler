@@ -79,6 +79,19 @@ if (!class_exists('WP_Error')) {
     }
 }
 
+if (!class_exists('wpdb')) {
+    class wpdb
+    {
+        public string $prefix = 'wp_';
+        public string $base_prefix = 'wp_';
+
+        public function get_blog_prefix(?int $blog_id = null): string
+        {
+            return $blog_id === null || $blog_id <= 1 ? $this->base_prefix : $this->base_prefix . $blog_id . '_';
+        }
+    }
+}
+
 function is_wp_error($thing): bool
 {
     return $thing instanceof WP_Error;
