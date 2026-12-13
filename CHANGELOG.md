@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `wp import-scheduler cron-line` takes `--system-user` and `--site-path`
+  instead of `--user` and `--path`. Those two are WP-CLI global arguments:
+  WP-CLI consumed them before the command ran, so the documented command
+  failed with "Invalid user ID", and every WP-CLI command on the site
+  printed two conflict warnings while the plugin was active. README, help
+  text and PRD are updated (#12).
 - README: the Composer install now works while the Packagist listing is
   pending. It adds the GitHub repository as a `vcs` source with
   `"no-api": true`, so no GitHub token is needed, and gives the steps that

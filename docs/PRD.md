@@ -417,7 +417,7 @@ default and supports `--format=table|json|csv|yaml|ids` where it lists.
 11. `unlock <name> [--force]`: 4.5.10.
 12. `prune [--orphans] [--dry-run]`: removes history beyond retention and,
     with `--orphans`, state and history for orphans.
-13. `cron-line [--lane=<lane>] [--user=<user>] [--path=<path>]`: prints a
+13. `cron-line [--lane=<lane>] [--system-user=<user>] [--site-path=<path>]`: prints a
     suggested crontab line with placeholders filled from the arguments
     (no user or path is assumed;
     missing values print as `<user>` and `<path>`). It never writes a file.

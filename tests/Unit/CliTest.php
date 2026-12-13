@@ -169,7 +169,7 @@ final class CliTest extends TestCase
             $cli->cronLine([], []);
             $this->assertSame(['* * * * * <user> cd <path> && wp import-scheduler tick --lane=default --quiet >> <log file> 2>&1'], $io->lines);
             [$cli, $io] = $this->cli();
-            $cli->cronLine([], ['lane' => 'slow', 'user' => 'www-data', 'path' => '/srv/site']);
+            $cli->cronLine([], ['lane' => 'slow', 'system-user' => 'www-data', 'site-path' => '/srv/site']);
             $this->assertSame(['* * * * * www-data cd /srv/site && wp import-scheduler tick --lane=slow --quiet >> <log file> 2>&1'], $io->lines);
             [$cli, $io] = $this->cli();
             $cli->cronLine([], ['lane' => 'Not Valid']);
@@ -179,5 +179,27 @@ final class CliTest extends TestCase
             chdir((string) $cwd);
             rmdir($dir);
         }
+    }
+
+    /**
+     * WP-CLI warns about, and then consumes, any command argument that
+     * shares a name with one of its global arguments, so no command here
+     * may declare one.
+     */
+    public function testNoCommandDeclaresAWpCliGlobalArgument(): void
+    {
+        $globals = ['path', 'url', 'ssh', 'http', 'user', 'skip-plugins', 'skip-themes', 'skip-packages', 'require', 'exec', 'context', 'color', 'no-color', 'debug', 'prompt', 'quiet'];
+        $declared = [];
+        foreach ((new \ReflectionClass(\IndianOpinion\ImportScheduler\Cli\Command::class))->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+            preg_match_all('/^\s*\*\s*\[--([a-z][a-z0-9-]*)/m', (string) $method->getDocComment(), $m);
+            foreach ($m[1] as $flag) {
+                $declared[$flag][] = $method->getName();
+            }
+        }
+
+        $this->assertNotEmpty($declared);
+        $this->assertSame([], array_intersect_key($declared, array_flip($globals)));
+        $this->assertArrayHasKey('system-user', $declared);
+        $this->assertArrayHasKey('site-path', $declared);
     }
 }

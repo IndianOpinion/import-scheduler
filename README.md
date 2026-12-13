@@ -102,7 +102,7 @@ add_action('import_scheduler_item', function (array $item, string $rule_id) {
 2. Add one system cron line per lane, as the user that owns the site files:
 
 ```sh
-wp import-scheduler cron-line --lane=default --user=www-data --path=/var/www/site
+wp import-scheduler cron-line --lane=default --system-user=www-data --site-path=/var/www/site
 ```
 
 prints
@@ -196,7 +196,7 @@ Public functions: `import_scheduler_register()`, `import_scheduler_register_feed
 | `wp import-scheduler history <id> [--limit=]` | Run history. |
 | `wp import-scheduler unlock <name> [--force]` | Remove an expired lock, or with `--force` a held one. |
 | `wp import-scheduler prune [--orphans] [--dry-run]` | Apply retention now; forget orphaned rules. |
-| `wp import-scheduler cron-line [--lane=] [--user=] [--path=]` | Print the crontab line. It never writes a file. |
+| `wp import-scheduler cron-line [--lane=] [--system-user=] [--site-path=]` | Print the crontab line. It never writes a file. (Not `--user` and `--path`: WP-CLI reserves those as global arguments.) |
 
 Listing commands take `--format=table|json|csv|yaml|ids`. Unknown rule ids exit 1 with "no such rule".
 

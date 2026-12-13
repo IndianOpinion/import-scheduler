@@ -576,11 +576,14 @@ final class Command
      * default: default
      * ---
      *
-     * [--user=<user>]
-     * : The user that owns the site files (never root).
+     * [--system-user=<user>]
+     * : The system user that owns the site files (never root).
      *
-     * [--path=<path>]
+     * [--site-path=<path>]
      * : The WordPress directory.
+     *
+     * These are not --user and --path: those are WP-CLI global arguments,
+     * which WP-CLI consumes before the command runs.
      *
      * @subcommand cron-line
      * @param list<string>          $args
@@ -593,8 +596,8 @@ final class Command
             $this->fail('invalid lane name: ' . $lane);
             return;
         }
-        $user = isset($assoc['user']) && $assoc['user'] !== '' ? (string) $assoc['user'] : '<user>';
-        $path = isset($assoc['path']) && $assoc['path'] !== '' ? (string) $assoc['path'] : '<path>';
+        $user = isset($assoc['system-user']) && $assoc['system-user'] !== '' ? (string) $assoc['system-user'] : '<user>';
+        $path = isset($assoc['site-path']) && $assoc['site-path'] !== '' ? (string) $assoc['site-path'] : '<path>';
         $this->io->line(self::cronLineFor($lane, $user, $path));
     }
 
