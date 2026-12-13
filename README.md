@@ -213,7 +213,7 @@ One line per lane, run as the user that owns the site files, from a directory th
 - No shell lock wrapper is needed. If you add one anyway it must be non-blocking (`flock -n`): a blocking wait queues ticks behind a long run.
 - Do not start several lanes, or a lane and other heavy jobs, on the same minute. Offset them.
 - Set `DISABLE_WP_CRON` only if another cron line still runs WP-Cron.
-- On multisite, add one line per site that has rules, with `--url=<site>`.
+- On multisite, add one line per site that has rules, with `--url=<site>`. Network activation creates the tables on every site, and a site added later gets them when it is created. A network activated with 0.1.0 only got tables on the main site: network-deactivate and network-activate once to create the rest (deactivation keeps tables and settings).
 
 `examples/crontab.txt` has a commented example.
 

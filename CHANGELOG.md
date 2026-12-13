@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Multisite: network activation now creates the tables on every site of the
+  network, not only the main site, and a site created later on a network
+  where the plugin is network-active gets its tables on
+  `wp_initialize_site`. A network activated with 0.1.0 can
+  network-deactivate and network-activate once to create the missing tables;
+  deactivation keeps tables and settings. The CLI's missing-table message
+  now names that remedy (#14).
 - README: the Composer install now works while the Packagist listing is
   pending. It adds the GitHub repository as a `vcs` source with
   `"no-api": true`, so no GitHub token is needed, and gives the steps that

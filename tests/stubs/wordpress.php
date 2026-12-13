@@ -42,6 +42,7 @@ final class WpStub
             'feed' => null,
             'cron' => [],
             'multisite' => false,
+            'site_options' => [],
             'sites' => [1],
             'blog' => 1,
             'blog_stack' => [],
@@ -356,6 +357,16 @@ function wp_clear_scheduled_hook(string $hook, array $args = []): int
     $before = count($GLOBALS['wp_stub']['cron']);
     $GLOBALS['wp_stub']['cron'] = array_values(array_filter($GLOBALS['wp_stub']['cron'], static fn ($e) => !($e['hook'] === $hook && $e['args'] === $args)));
     return $before - count($GLOBALS['wp_stub']['cron']);
+}
+
+function get_site_option(string $name, $default = false)
+{
+    return $GLOBALS['wp_stub']['site_options'][$name] ?? $default;
+}
+
+function plugin_basename(string $file): string
+{
+    return basename(dirname($file)) . '/' . basename($file);
 }
 
 function is_multisite(): bool

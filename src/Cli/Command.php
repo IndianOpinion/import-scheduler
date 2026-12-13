@@ -730,7 +730,7 @@ final class Command
         try {
             $body();
         } catch (SchemaException $e) {
-            $this->fail('Import scheduler tables are missing: ' . $e->getMessage() . ' Activate the plugin or run a tick, which creates them.');
+            $this->fail('Import scheduler tables are missing: ' . $e->getMessage() . ' Activate the plugin on this site, or network-activate it on multisite (which installs on every site), or run a tick of a lane with rules.');
         } catch (StorageException $e) {
             $this->fail('Database error: ' . $e->getMessage());
         }
