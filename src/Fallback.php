@@ -48,6 +48,35 @@ final class Fallback
                 wp_schedule_event(time(), self::SCHEDULE, self::HOOK, [$lane]);
             }
         }
+        // A lane that is no longer registered keeps no event.
+        foreach (self::scheduledLanes() as $lane) {
+            if (!in_array($lane, $lanes, true)) {
+                wp_clear_scheduled_hook(self::HOOK, [$lane]);
+            }
+        }
+    }
+
+    /**
+     * Lanes that have a fallback event in WP-Cron now.
+     *
+     * @return list<string>
+     */
+    public static function scheduledLanes(): array
+    {
+        $crons = function_exists('_get_cron_array') ? _get_cron_array() : [];
+        $lanes = [];
+        foreach (is_array($crons) ? $crons : [] as $hooks) {
+            if (!is_array($hooks) || !isset($hooks[self::HOOK]) || !is_array($hooks[self::HOOK])) {
+                continue;
+            }
+            foreach ($hooks[self::HOOK] as $event) {
+                $lane = is_array($event) && isset($event['args'][0]) ? $event['args'][0] : null;
+                if (is_string($lane) && !in_array($lane, $lanes, true)) {
+                    $lanes[] = $lane;
+                }
+            }
+        }
+        return $lanes;
     }
 
     /**

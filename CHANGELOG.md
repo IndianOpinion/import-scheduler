@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The WP-Cron fallback keeps exactly one event per registered lane.
+  Reconciling now also removes the event of a lane that is no longer
+  registered, which used to tick forever, and activation reconciles at once,
+  so a site activated from WP-CLI with the fallback already on gets its
+  events without an admin page load (#13).
 - README: the Composer install now works while the Packagist listing is
   pending. It adds the GitHub repository as a `vcs` source with
   `"no-api": true`, so no GitHub token is needed, and gives the steps that
