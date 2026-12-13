@@ -77,6 +77,38 @@ final class InstallTest extends TestCase
         $this->assertSame(1, $count);
     }
 
+    /** Network activation and new sites on a network get their own tables. */
+    public function testNetworkActivationAndNewSitesInstallEverySite(): void
+    {
+        $GLOBALS['wp_stub']['multisite'] = true;
+        $GLOBALS['wp_stub']['sites'] = [1, 2, 3];
+        $installedOn = [];
+        $plugin = new Plugin($this->storage, new Registry(), null, null, null, static function () use (&$installedOn): bool {
+            $installedOn[] = $GLOBALS['wp_stub']['blog'];
+            return true;
+        });
+
+        $plugin->activate(true);
+        $this->assertSame([1, 2, 3], $installedOn);
+        $this->assertSame(1, $GLOBALS['wp_stub']['blog'], 'back on the original site');
+
+        $installedOn = [];
+        switch_to_blog(2);
+        $plugin->activate(false);
+        restore_current_blog();
+        $this->assertSame([2], $installedOn, 'single-site activation installs on that site only');
+
+        // A new site: only when the plugin is network-active.
+        $plugin->boot(dirname(__DIR__, 2) . '/import-scheduler.php');
+        $installedOn = [];
+        do_action('wp_initialize_site', (object) ['blog_id' => 4]);
+        $this->assertSame([], $installedOn, 'not network-active');
+        $GLOBALS['wp_stub']['site_options']['active_sitewide_plugins'] = [plugin_basename(dirname(__DIR__, 2) . '/import-scheduler.php') => 1];
+        do_action('wp_initialize_site', (object) ['blog_id' => 4]);
+        $this->assertSame([4], $installedOn);
+        $this->assertSame(1, $GLOBALS['wp_stub']['blog']);
+    }
+
     /** T51 (4.13.3, 4.13.4) */
     public function testDeactivationRemovesFallbackEventsOnlyAndUninstallDropsEverythingPerSite(): void
     {

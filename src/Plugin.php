@@ -38,6 +38,7 @@ final class Plugin
     private Locks $locks;
     private ?Runner $runner = null;
     private ?Installer $installerObject = null;
+    private string $basename = '';
 
     /**
      * @param (callable(bool): Settings)|null             $settingsLoader
@@ -184,6 +185,10 @@ final class Plugin
             register_activation_hook($file, [$this, 'activate']);
             register_deactivation_hook($file, [Installer::class, 'deactivate']);
         }
+        $this->basename = function_exists('plugin_basename') ? plugin_basename($file) : basename(dirname($file)) . '/' . basename($file);
+        // A site added to a network where the plugin is network-active gets
+        // its tables at once (after core has created its own, priority 10).
+        add_action('wp_initialize_site', [$this, 'initializeSite'], 200);
         if (is_admin()) {
             $screen = new Screen($this);
             add_action('admin_menu', [$screen, 'addPage']);
@@ -207,9 +212,56 @@ final class Plugin
         }
     }
 
-    public function activate(): void
+    /**
+     * Activation hook. Network activation installs on every site of the
+     * network, since each site has its own tables and runs its own lanes.
+     *
+     * @param mixed $networkWide
+     */
+    public function activate($networkWide = false): void
     {
+        if ($networkWide === true && function_exists('is_multisite') && is_multisite()) {
+            $ids = get_sites(['fields' => 'ids', 'number' => 0]);
+            foreach (is_array($ids) ? $ids : [] as $id) {
+                $this->installOn((int) $id);
+            }
+            return;
+        }
         $this->install();
+    }
+
+    /**
+     * wp_initialize_site: install on a new site when the plugin is
+     * network-active. A plugin active on single sites waits for activation.
+     *
+     * @param mixed $site
+     */
+    public function initializeSite($site): void
+    {
+        $id = is_object($site) && isset($site->blog_id) ? (int) $site->blog_id : (is_numeric($site) ? (int) $site : 0);
+        if ($id <= 0 || !$this->networkActive()) {
+            return;
+        }
+        $this->installOn($id);
+    }
+
+    private function installOn(int $siteId): void
+    {
+        switch_to_blog($siteId);
+        try {
+            $this->install();
+        } finally {
+            restore_current_blog();
+        }
+    }
+
+    private function networkActive(): bool
+    {
+        if ($this->basename === '' || !function_exists('get_site_option')) {
+            return false;
+        }
+        $active = get_site_option('active_sitewide_plugins', []);
+        return is_array($active) && isset($active[$this->basename]);
     }
 
     /**
