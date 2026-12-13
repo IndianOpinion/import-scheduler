@@ -119,6 +119,55 @@ final class Installer
     }
 
     /**
+     * wpmu_drop_tables filter: when a site is deleted, core drops the tables
+     * in this list, so this plugin's four tables for that site go with it.
+     *
+     * @param mixed $tables
+     * @param mixed $siteId
+     * @return mixed
+     */
+    public static function siteTables($tables, $siteId = 0)
+    {
+        global $wpdb;
+        $siteId = is_numeric($siteId) ? (int) $siteId : 0;
+        if (!is_array($tables) || $siteId <= 0 || !$wpdb instanceof \wpdb) {
+            return $tables;
+        }
+        $prefix = $wpdb->get_blog_prefix($siteId);
+        foreach (array_keys(Schema::COLUMNS) as $table) {
+            if (!in_array($prefix . $table, $tables, true)) {
+                $tables[] = $prefix . $table;
+            }
+        }
+        return $tables;
+    }
+
+    /**
+     * Drop the tables of sites that no longer exist (deleted before this
+     * release, or while the plugin was not loaded). Run on the main site:
+     * its prefix is the network's base prefix. Only exact per-site names
+     * match: base prefix, a site number, then one of this plugin's tables.
+     *
+     * @param list<int> $siteIds Sites that still exist.
+     * @return list<string> The tables dropped.
+     */
+    public function dropOrphanTables(array $siteIds): array
+    {
+        $base = $this->db->prefix();
+        $rows = $this->db->select('SHOW TABLES LIKE %s', [addcslashes($base, '_%\\') . '%' . addcslashes('_import_scheduler_', '_%\\') . '%']);
+        $pattern = '/^' . preg_quote($base, '/') . '(\d+)_(' . implode('|', array_map(static fn (string $t): string => preg_quote($t, '/'), array_keys(Schema::COLUMNS))) . ')$/';
+        $dropped = [];
+        foreach ($rows as $row) {
+            $name = (string) (array_values($row)[0] ?? '');
+            if (preg_match($pattern, $name, $m) === 1 && (int) $m[1] > 1 && !in_array((int) $m[1], $siteIds, true)) {
+                $this->db->execute('DROP TABLE IF EXISTS ' . $name);
+                $dropped[] = $name;
+            }
+        }
+        return $dropped;
+    }
+
+    /**
      * Uninstall on every site of a network, or on the one site.
      *
      * @param callable(): Installer $forCurrentSite Builds an installer for the current blog.
@@ -127,11 +176,23 @@ final class Installer
     {
         if (function_exists('is_multisite') && is_multisite()) {
             $ids = get_sites(['fields' => 'ids', 'number' => 0]);
+            $seen = [];
             foreach (is_array($ids) ? $ids : [] as $id) {
+                $seen[] = (int) $id;
                 switch_to_blog((int) $id);
                 try {
                     $forCurrentSite()->uninstallSite();
                 } finally {
+                    restore_current_blog();
+                }
+            }
+            if (function_exists('get_main_site_id')) {
+                switch_to_blog((int) get_main_site_id());
+            }
+            try {
+                $forCurrentSite()->dropOrphanTables($seen);
+            } finally {
+                if (function_exists('get_main_site_id')) {
                     restore_current_blog();
                 }
             }

@@ -180,6 +180,7 @@ final class Plugin
         $fallback = new Fallback($this);
         add_filter('cron_schedules', [$fallback, 'addSchedule']);
         add_action(Fallback::HOOK, [$fallback, 'handle']);
+        add_filter('wpmu_drop_tables', [Installer::class, 'siteTables'], 10, 2);
         if (function_exists('register_activation_hook')) {
             register_activation_hook($file, [$this, 'activate']);
             register_deactivation_hook($file, [Installer::class, 'deactivate']);
